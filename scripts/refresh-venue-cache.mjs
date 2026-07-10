@@ -167,7 +167,11 @@ async function readCache() {
 }
 
 async function main() {
-  const html = await (await fetch(SOURCE_URL)).text();
+  const sourceResponse = await fetch(SOURCE_URL, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; FreeChicagolandConcertsCache/1.0)" }
+  });
+  const html = await sourceResponse.text();
+  if (!sourceResponse.ok) throw new Error(`Source request failed: ${sourceResponse.status}`);
   const concerts = parseConcerts(html);
   if (!concerts.length) throw new Error("No concert rows were found on the source page.");
   const previous = await readCache();
