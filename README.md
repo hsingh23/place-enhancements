@@ -13,8 +13,15 @@ npm run check
 
 The refresh reads `GOOGLE_PLACES_API_KEY` only from the environment. The key is never written to the JSON, userscript, or repository. It uses Places API (New) for canonical venue details and Routes API for driving distance and time.
 
-## GitHub automation
+## Publish updates
 
-Add `GOOGLE_PLACES_API_KEY` as a repository Actions secret, then run **Refresh venue cache** once. The workflow refreshes at Chicago midday and evening, accumulating weekday and weekend samples before committing only the resulting JSON. Install `tampermonkey/free-chicagoland-concerts-drive-times.user.js` in Tampermonkey after the repository is pushed.
+The source site blocks requests from GitHub-hosted runners, so refresh from a local machine that has `GOOGLE_PLACES_API_KEY` available:
+
+```sh
+npm run refresh && npm run check
+git add data/venue-cache.json && git commit -m "chore: refresh venue cache" && git push
+```
+
+Run this near Chicago midday and evening on both weekdays and weekends to build the corresponding live-traffic samples. Install `tampermonkey/free-chicagoland-concerts-drive-times.user.js` in Tampermonkey after the repository is pushed.
 
 The userscript downloads the raw GitHub JSON each time the source site loads, so a newly committed JSON cache appears on reload without reinstalling the userscript.
