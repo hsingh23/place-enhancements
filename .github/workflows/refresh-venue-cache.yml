@@ -1,0 +1,26 @@
+name: Refresh venue cache
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 17 * * *"
+    - cron: "17 23 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run refresh
+        env:
+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+      - run: npm run check
+      - uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "chore: refresh venue cache"

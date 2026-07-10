@@ -1,0 +1,9 @@
+{
+  "name": "free-chicagoland-concerts-place-cache",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "refresh": "node scripts/refresh-venue-cache.mjs",
+    "check": "node scripts/check-cache.mjs"
+  }
+}
