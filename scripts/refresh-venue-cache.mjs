@@ -45,11 +45,17 @@ function concertTiming(dateTime) {
   if (!match) return null;
   const [, weekday, month, day, year, hour, minute, meridiem] = match;
   const hour24 = (Number(hour) % 12) + (meridiem === "PM" ? 12 : 0);
+  const local = `20${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}T${String(hour24).padStart(2, "0")}:${minute}:00`;
   return {
-    arriveByLocal: `20${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}T${String(hour24).padStart(2, "0")}:${minute}:00-05:00`,
+    arriveByLocal: `${local}${chicagoOffset(new Date(`${local}-06:00`))}`,
     dayType: ["Sat", "Sun"].includes(weekday) ? "weekend" : "weekday",
     timeOfDay: hour24 >= 15 ? "evening" : "midday"
   };
+}
+
+function chicagoOffset(date) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", timeZoneName: "longOffset" }).formatToParts(date);
+  return parts.find((part) => part.type === "timeZoneName").value.replace("GMT", "");
 }
 
 async function request(url, options) {
@@ -75,9 +81,12 @@ async function findPlace(query) {
     id: place.id,
     publicName: place.displayName?.text || "",
     formattedAddress: place.formattedAddress || "",
-    location: place.location ? { lat: place.location.latitude, lng: place.location.longitude } : null,
-    mapsUrl: `https://www.google.com/maps/search/?api=1&query_place_id=${encodeURIComponent(place.id)}`
+    location: place.location ? { lat: place.location.latitude, lng: place.location.longitude } : null
   };
+}
+
+function placeUrl({ id, publicName, formattedAddress }) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${publicName}, ${formattedAddress}`)}&query_place_id=${encodeURIComponent(id)}`;
 }
 
 async function drivingRoute(destination) {
@@ -144,11 +153,12 @@ function addTrafficSample(previousDriving, currentRoute, sample) {
       if (!matching.length) continue;
       const min = Math.min(...matching);
       const max = Math.max(...matching);
+      const [shortest, longest] = [formatDuration(min), formatDuration(max)];
       estimates[dayType][timeOfDay] = {
         sampleCount: matching.length,
         durationSecondsMin: min,
         durationSecondsMax: max,
-        durationRangeText: min === max ? formatDuration(min) : `${formatDuration(min)}-${formatDuration(max)}`
+        durationRangeText: shortest === longest ? shortest : `${shortest}-${longest}`
       };
     }
   }
@@ -163,7 +173,23 @@ function cityItems(concerts) {
 }
 
 async function readCache() {
-  try { return JSON.parse(await readFile(CACHE_FILE, "utf8")); } catch { return { venues: {} }; }
+  try {
+    return JSON.parse(await readFile(CACHE_FILE, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return { venues: {} };
+    throw error;
+  }
+}
+
+async function measure(source, cached, sample) {
+  const place = cached?.place && !FORCE ? cached.place : await findPlace(source.query);
+  const route = place && await drivingRoute(place.formattedAddress || source.query);
+  const driving = route ? addTrafficSample(cached?.driving, route, sample) : cached?.driving;
+  if (!place || !driving) {
+    console.warn(`Left out, Google has no ${place ? "driving route" : "place"} for: ${source.query}`);
+    return null;
+  }
+  return { source, place: { ...place, mapsUrl: placeUrl(place) }, driving, updatedAt: new Date().toISOString() };
 }
 
 async function main() {
@@ -185,24 +211,15 @@ async function main() {
       const item = concerts[cursor++];
       const cached = previous.venues?.[item.key];
       console.log(`${cached?.place && !FORCE ? "Routing" : "Looking up"}: ${item.source.name}`);
-      const place = cached?.place && !FORCE ? cached.place : await findPlace(item.source.query);
-      const driving = await drivingRoute(place?.formattedAddress || item.source.query);
-      venues[item.key] = {
-        source: item.source,
-        place,
-        driving: addTrafficSample(cached?.driving, driving, sample),
-        concerts: item.concerts,
-        updatedAt: new Date().toISOString()
-      };
+      const venue = await measure(item.source, cached, sample);
+      if (venue) venues[item.key] = { ...venue, concerts: item.concerts };
     }
   }
 
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
   for (const item of cityItems(concerts)) {
-    const cached = previous.cities?.[item.key];
-    const place = cached?.place && !FORCE ? cached.place : await findPlace(item.source.query);
-    const driving = await drivingRoute(place?.formattedAddress || item.source.query);
-    cities[item.key] = { source: item.source, place, driving: addTrafficSample(cached?.driving, driving, sample), updatedAt: new Date().toISOString() };
+    const city = await measure(item.source, previous.cities?.[item.key], sample);
+    if (city) cities[item.key] = city;
   }
   const output = {
     schemaVersion: 1,
