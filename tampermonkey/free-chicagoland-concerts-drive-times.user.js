@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Free Chicagoland Concerts: drive times
 // @namespace    https://github.com/hsingh23/place-enhancements
-// @version      1.0.0
+// @version      1.0.1
 // @description  Adds cached driving distance and time from 420 S Clinton St to concert listings.
 // @match        https://freechicagolandconcerts.com/
 // @grant        GM_xmlhttpRequest
@@ -12,6 +12,7 @@
   "use strict";
   const CACHE_URL = "https://raw.githubusercontent.com/hsingh23/place-enhancements/main/data/venue-cache.json";
 
+  const chicagoTime = (date) => date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
   const clean = (value) => value.replace(/\s+/g, " ").trim();
   const keyFor = (name, address, city, state) => [name, address, city, state].join(" ").toLowerCase().normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -37,9 +38,8 @@
         link.textContent = `${venue.driving.distanceMiles} mi, ${range}`;
         if (timing?.arriveByLocal) {
           const latest = estimate?.durationSecondsMax || venue.driving.durationSeconds;
-          const leaveBy = new Date(new Date(timing.arriveByLocal).getTime() - latest * 1000)
-            .toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-          link.title = `Arrive by ${new Date(timing.arriveByLocal).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; leave by about ${leaveBy}.`;
+          const start = new Date(timing.arriveByLocal);
+          link.title = `Arrive by ${chicagoTime(start)}; leave by about ${chicagoTime(new Date(start.getTime() - latest * 1000))}.`;
         }
         cell.append(link);
         row.append(cell);

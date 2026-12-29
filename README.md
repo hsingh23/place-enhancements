@@ -13,6 +13,8 @@ npm run check
 
 The refresh reads `GOOGLE_PLACES_API_KEY` only from the environment. The key is never written to the JSON, userscript, or repository. It uses Places API (New) for canonical venue details and Routes API for driving distance and time.
 
+A venue that Google has no place or driving route for is left out of the cache, and the refresh names it. `npm test` needs no key and sends nothing.
+
 ## Publish updates
 
 The source site blocks requests from GitHub-hosted runners, so refresh from a local machine that has `GOOGLE_PLACES_API_KEY` available:

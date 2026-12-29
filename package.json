@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "refresh": "node scripts/refresh-venue-cache.mjs",
-    "check": "node scripts/check-cache.mjs"
+    "check": "node scripts/check-cache.mjs",
+    "test": "node --test"
   }
 }
